@@ -1,0 +1,70 @@
+name: Build KLYCH Android APK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "KLYCH-source.zip"
+      - ".github/workflows/android.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Extract source and build APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify source archive
+        run: |
+          test -f KLYCH-source.zip || {
+            echo "::error::KLYCH-source.zip was not found in the repository root."
+            exit 1
+          }
+
+      - name: Extract KLYCH source automatically
+        run: |
+          mkdir -p klych-src
+          unzip -oq KLYCH-source.zip -d klych-src
+          test -f klych-src/pubspec.yaml
+          test -f klych-src/lib/main.dart
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Generate Android project files
+        working-directory: klych-src
+        run: flutter create --project-name klych --org app.klych --platforms=android .
+
+      - name: Install Flutter dependencies
+        working-directory: klych-src
+        run: flutter pub get
+
+      - name: Format Dart source
+        working-directory: klych-src
+        run: dart format lib
+
+      - name: Build release APK
+        working-directory: klych-src
+        run: flutter build apk --release
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: KLYCH-Android-APK
+          path: klych-src/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
